@@ -1,0 +1,75 @@
+name: Build ShouCheng APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ShouCheng_Android_Prototype.zip'
+      - '.github/workflows/build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Find and extract Android project ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP_FILE="ShouCheng_Android_Prototype.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: $ZIP_FILE was not found in the repository root."
+            echo "Upload the project ZIP to the repository root, then run this workflow again."
+            exit 1
+          fi
+
+          mkdir -p android-project
+          unzip -o "$ZIP_FILE" -d android-project
+
+          # Support both ZIP layouts: files directly at the root, or inside one folder.
+          if [ -f android-project/settings.gradle ]; then
+            PROJECT_DIR="android-project"
+          else
+            SETTINGS_FILE="$(find android-project -mindepth 2 -maxdepth 4 -name settings.gradle -print -quit)"
+            if [ -z "$SETTINGS_FILE" ]; then
+              echo "ERROR: settings.gradle was not found after extracting the ZIP."
+              find android-project -maxdepth 4 -type f | head -100
+              exit 1
+            fi
+            PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Android project extracted to: $PROJECT_DIR"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShouCheng-debug-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
