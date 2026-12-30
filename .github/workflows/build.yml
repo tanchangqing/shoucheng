@@ -1,56 +1,48 @@
-
 name: ShouCheng Android APK Build
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-    paths:
-      - '**.zip'
-      - '.github/workflows/build.yml'
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
-      # 1. 下载 GitHub 仓库源码
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      # 2. 配置 Java 17
-      - name: Setup JDK 17
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. 安装 Android SDK
+      # 使用修复后的 v4
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
 
-      # 4. 安装 Android SDK 组件
-      - name: Install Android SDK packages
+      # 安装 SDK 35
+      - name: Install Android SDK
         run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+          sdkmanager --licenses
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      # 5. 自动解压游戏源码 ZIP
-      - name: Extract ShouCheng source
+      # 解压游戏源码
+      - name: Extract source
         id: extract
         run: |
           ZIP="ShouCheng_Android_Prototype.zip"
 
           if [ ! -f "$ZIP" ]; then
-            echo "ERROR: 找不到源码 ZIP：$ZIP"
+            echo "ERROR: ZIP源码不存在"
+            ls -la
             exit 1
           fi
 
@@ -61,26 +53,25 @@ jobs:
             -print -quit | xargs -r dirname)
 
           if [ -z "$PROJECT" ]; then
-            echo "ERROR: ZIP 中没有找到 gradlew"
-            find extracted -maxdepth 4 -type f | head -100
+            echo "ERROR: 没找到 gradlew"
+            find extracted -maxdepth 4 -type f
             exit 1
           fi
 
           echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
-          echo "项目目录：$PROJECT"
 
-      # 6. 执行 Android 编译
-      - name: Build Debug APK
+      # 编译 APK
+      - name: Build APK
         working-directory: ${{ steps.extract.outputs.dir }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleDebug
 
-      # 7. 上传 APK
+      # 保存 APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ShouCheng-Android-APK
+          name: ShouCheng-APK
           path: ${{ steps.extract.outputs.dir }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
