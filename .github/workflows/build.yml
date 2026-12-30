@@ -16,62 +16,43 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 使用修复后的 v4
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
 
-      # 安装 SDK 35
-      - name: Install Android SDK
+      - name: Install SDK
         run: |
           sdkmanager --licenses
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      # 解压游戏源码
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
       - name: Extract source
-        id: extract
         run: |
-          ZIP="ShouCheng_Android_Prototype.zip"
-
-          if [ ! -f "$ZIP" ]; then
-            echo "ERROR: ZIP源码不存在"
-            ls -la
-            exit 1
-          fi
-
           mkdir -p extracted
-          unzip -q "$ZIP" -d extracted
+          unzip -q ShouCheng_Android_Prototype.zip -d extracted
+          echo "===== 项目文件 ====="
+          find extracted -maxdepth 4 -type f
 
-          PROJECT=$(find extracted -name gradlew -type f \
-            -print -quit | xargs -r dirname)
-
-          if [ -z "$PROJECT" ]; then
-            echo "ERROR: 没找到 gradlew"
-            find extracted -maxdepth 4 -type f
-            exit 1
-          fi
-
-          echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
-
-      # 编译 APK
       - name: Build APK
-        working-directory: ${{ steps.extract.outputs.dir }}
+        working-directory: extracted
         run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleDebug
+          gradle --no-daemon assembleDebug
 
-      # 保存 APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ShouCheng-APK
-          path: ${{ steps.extract.outputs.dir }}/app/build/outputs/apk/debug/*.apk
+          path: extracted/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
